@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="sr-Latn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OCR Skener — PDF u Word</title>
+<style>
+  :root{
+    --glass:#dde4e9;
+    --glass-dark:#c3cdd4;
+    --paper:#ffffff;
+    --ink:#1b2430;
+    --ink-soft:#57626f;
+    --scan:#2f7a6d;
+    --scan-bright:#4fb8a3;
+    --alert:#a8402a;
+    --alert-bg:#fbeae6;
+    --ok-bg:#e7f3ef;
+    --radius:10px;
+    font-size:16px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:linear-gradient(180deg,var(--glass) 0%, var(--glass-dark) 420px, var(--glass-dark) 100%);
+    color:var(--ink);
+    font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.5;
+    min-height:100vh;
+    padding:32px 16px 80px;
+  }
+  .wrap{max-width:760px;margin:0 auto;}
+
+  header{margin-bottom:28px;}
+  .kicker{
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    font-size:.78rem;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--scan);
+    margin:0 0 8px;
+  }
+  h1{
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    font-size:clamp(1.5rem,4vw,2.1rem);
+    margin:0 0 10px;
+    letter-spacing:-.01em;
+  }
+  .lead{color:var(--ink-soft);max-width:56ch;margin:0;}
+
+  .scanbar{
+    height:3px;
+    margin:22px 0 0;
+    border-radius:3px;
+    background:linear-gradient(90deg,var(--scan) 0%,var(--scan-bright) 50%,var(--scan) 100%);
+    background-size:200% 100%;
+    animation:sweep 3.2s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce){.scanbar{animation:none;}}
+  @keyframes sweep{0%{background-position:0% 0;}100%{background-position:200% 0;}}
+
+  section.card{
+    background:var(--paper);
+    border-radius:var(--radius);
+    padding:22px 24px;
+    margin-top:18px;
+    box-shadow:0 1px 2px rgba(27,36,48,.06), 0 8px 24px rgba(27,36,48,.05);
+  }
+  section.card h2{
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    font-size:1rem;
+    margin:0 0 4px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  section.card h2 .num{
+    color:var(--paper);
+    background:var(--ink);
+    border-radius:50%;
+    width:22px;height:22px;
+    display:inline-flex;align-items:center;justify-content:center;
+    font-size:.72rem;
+  }
+  .hint{color:var(--ink-soft);font-size:.92rem;margin:0 0 16px;}
+
+  label{display:block;font-weight:600;font-size:.92rem;margin-bottom:6px;}
+  .field{margin-bottom:16px;}
+  input[type="password"],input[type="text"],select{
+    width:100%;
+    padding:10px 12px;
+    border:1px solid #b9c2c9;
+    border-radius:8px;
+    font-size:1rem;
+    background:#fbfcfd;
+    color:var(--ink);
+  }
+  input:focus-visible,select:focus-visible,button:focus-visible,
+  .dropzone:focus-visible,a.button:focus-visible{
+    outline:3px solid var(--scan-bright);
+    outline-offset:2px;
+  }
+  .row{display:flex;gap:14px;flex-wrap:wrap;}
+  .row > .field{flex:1 1 200px;}
+  .check-row{display:flex;align-items:center;gap:8px;margin-bottom:16px;}
+  .check-row input{width:18px;height:18px;}
+  .check-row label{margin:0;font-weight:500;}
+  small.note{color:var(--ink-soft);display:block;margin-top:6px;font-size:.84rem;}
+
+  .dropzone{
+    border:2px dashed #9fb0b8;
+    border-radius:var(--radius);
+    padding:28px 16px;
+    text-align:center;
+    cursor:pointer;
+    background:#fbfcfd;
+  }
+  .dropzone.drag{border-color:var(--scan);background:var(--ok-bg);}
+  .dropzone p{margin:0;color:var(--ink-soft);}
+  .dropzone strong{color:var(--ink);}
+  #fileInput{position:absolute;left:-9999px;}
+  #fileName{margin-top:10px;font-weight:600;}
+
+  button{
+    font:inherit;
+    font-weight:700;
+    border:none;
+    border-radius:8px;
+    padding:12px 20px;
+    cursor:pointer;
+  }
+  button.primary{
+    background:var(--ink);
+    color:#fff;
+  }
+  button.primary:disabled{
+    background:#8b95a0;
+    cursor:not-allowed;
+  }
+  button.primary:hover:not(:disabled){background:#0f1620;}
+
+  .status-line{display:flex;align-items:center;gap:10px;margin:16px 0 8px;font-weight:600;}
+  progress{width:100%;height:10px;accent-color:var(--scan);}
+  #log{
+    list-style:none;
+    margin:14px 0 0;
+    padding:0;
+    max-height:220px;
+    overflow-y:auto;
+    border-top:1px solid #e4e8eb;
+  }
+  #log li{
+    padding:8px 2px;
+    border-bottom:1px solid #eef1f3;
+    font-size:.9rem;
+    display:flex;
+    gap:8px;
+  }
+  #log li.err{color:var(--alert);}
+  #log li.warn{color:#946200;}
+  #log li .tag{
+    font-family:"SFMono-Regular",Consolas,monospace;
+    color:var(--ink-soft);
+    flex:0 0 auto;
+  }
+
+  .result{
+    display:none;
+    background:var(--ok-bg);
+    border-radius:var(--radius);
+    padding:20px;
+    margin-top:18px;
+    text-align:center;
+  }
+  .result.show{display:block;}
+  a.button{
+    display:inline-block;
+    background:var(--scan);
+    color:#fff;
+    text-decoration:none;
+    font-weight:700;
+    padding:12px 22px;
+    border-radius:8px;
+    margin-top:10px;
+  }
+  a.button:hover{background:var(--scan-bright);}
+
+  .error-box{
+    display:none;
+    background:var(--alert-bg);
+    color:var(--alert);
+    border-radius:8px;
+    padding:14px 16px;
+    margin-top:14px;
+    font-size:.92rem;
+  }
+  .error-box.show{display:block;}
+
+  footer{margin-top:30px;color:var(--ink-soft);font-size:.82rem;text-align:center;}
+  .visually-hidden{
+    position:absolute;width:1px;height:1px;overflow:hidden;
+    clip:rect(0,0,0,0);white-space:nowrap;
+  }
+
+  body.big-text{font-size:18px;}
+  body.big-text .lead,body.big-text .hint,body.big-text small.note{font-size:1.05em;}
+
+  body.high-contrast{background:#000;color:#ffe600;}
+  body.high-contrast .kicker{color:#ffe600;}
+  body.high-contrast section.card{background:#0d0d0d;box-shadow:none;border:1px solid #444;}
+  body.high-contrast section.card h2{color:#ffe600;}
+  body.high-contrast section.card h2 .num{background:#ffe600;color:#000;}
+  body.high-contrast .lead,body.high-contrast .hint,body.high-contrast small.note,
+  body.high-contrast .status-line,body.high-contrast #log li .tag{color:#ffe600;}
+  body.high-contrast label{color:#ffe600;}
+  body.high-contrast input[type="password"],body.high-contrast input[type="text"],body.high-contrast select{
+    background:#000;color:#ffe600;border:1px solid #ffe600;
+  }
+  body.high-contrast .dropzone{background:#000;border-color:#ffe600;}
+  body.high-contrast .dropzone p{color:#ffe600;}
+  body.high-contrast button.primary{background:#ffe600;color:#000;}
+  body.high-contrast button.primary:disabled{background:#555;color:#000;}
+  body.high-contrast #stopBtn{background:#ff4d4d;color:#000;}
+  body.high-contrast a.button{background:#ffe600;color:#000;}
+  body.high-contrast .result{background:#0d0d0d;border:1px solid #ffe600;}
+  body.high-contrast .error-box{background:#1a0000;color:#ff6b6b;border:1px solid #ff6b6b;}
+  body.high-contrast #log li{border-bottom:1px solid #333;}
+  body.high-contrast #log li.err{color:#ff6b6b;}
+  body.high-contrast #log li.warn{color:#ffb020;}
+  body.high-contrast footer{color:#ffe600;}
+  body.high-contrast .scanbar{background:#ffe600;}
+  body.high-contrast a{color:#ffe600;}
+
+  .a11y-bar{
+    display:flex;gap:18px;flex-wrap:wrap;align-items:center;
+    background:var(--paper);border-radius:var(--radius);
+    padding:12px 16px;margin-bottom:18px;
+    box-shadow:0 1px 2px rgba(27,36,48,.06);
+  }
+  body.high-contrast .a11y-bar{background:#0d0d0d;border:1px solid #ffe600;}
+  .a11y-bar .opt{display:flex;align-items:center;gap:6px;}
+  .a11y-bar label{margin:0;font-weight:600;font-size:.9rem;}
+  body.high-contrast .a11y-bar label{color:#ffe600;}
+
+  details.help{
+    background:var(--paper);border-radius:var(--radius);
+    padding:16px 20px;margin-bottom:18px;
+    box-shadow:0 1px 2px rgba(27,36,48,.06);
+  }
+  body.high-contrast details.help{background:#0d0d0d;border:1px solid #ffe600;color:#ffe600;}
+  details.help summary{cursor:pointer;font-weight:700;font-family:"SFMono-Regular",Consolas,monospace;}
+  details.help h3{font-size:.95rem;margin:16px 0 6px;}
+  details.help ol,details.help ul{margin:4px 0 12px;padding-left:22px;}
+  details.help li{margin-bottom:4px;}
+  details.help a{color:var(--scan);}
+  body.high-contrast details.help a{color:#ffe600;text-decoration:underline;}
+  .shortcuts-table{width:100%;border-collapse:collapse;margin:8px 0 14px;}
+  .shortcuts-table td{padding:4px 8px 4px 0;border-bottom:1px solid #eef1f3;}
+  body.high-contrast .shortcuts-table td{border-bottom:1px solid #333;}
+  .shortcuts-table kbd{
+    background:#eef1f3;border-radius:4px;padding:2px 6px;font-family:monospace;
+  }
+  body.high-contrast .shortcuts-table kbd{background:#222;color:#ffe600;border:1px solid #ffe600;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="a11y-bar">
+    <div class="opt">
+      <input type="checkbox" id="bigTextToggle">
+      <label for="bigTextToggle">Uvećan tekst (18px)</label>
+    </div>
+    <div class="opt">
+      <input type="checkbox" id="highContrastToggle">
+      <label for="highContrastToggle">Visok kontrast (crna pozadina, žuti tekst)</label>
+    </div>
+  </div>
+
+  <details class="help" id="helpBox">
+    <summary accesskey="h" title="Prečica: Alt+H" aria-keyshortcuts="Alt+H">Pomoć i uputstvo (klikni da otvoriš)</summary>
+
+    <h3>Šta je novo u verziji 2.0</h3>
+    <ul>
+      <li><strong>Upozorenje pre zatvaranja stranice</strong> — ako pokušaš da zatvoriš ili osvežiš stranicu dok OCR radi, browser će te sam upozoriti da će posao biti izgubljen, pre nego što to stvarno uradi.</li>
+      <li><strong>Automatsko čuvanje međurezultata</strong> — na svakih 25 obrađenih strana program sam preuzme (download) urađeno do tog trenutka, ne moraš više ručno da paziš i klikćeš "Preuzmi urađeno do sada" da bi bio siguran da ništa nije izgubljeno ako se browser sruši ili nestane struje/interneta.</li>
+      <li><strong>Opciono pamćenje API ključa</strong> — čekboks "Zapamti ključeve na ovom računaru" pored polja za ključeve; kad je uključen, ključ ostaje sačuvan samo u ovom browseru na ovom računaru (nikad se ne šalje nikuda, isto važi kao i do sada) da ga ne moraš kucati/lepiti svaki put kad nastavljaš prekinutu knjigu.</li>
+      <li><strong>Procena pre početka</strong> — odmah po učitavanju PDF-a vidiš koliko strana ima, a kad pokreneš OCR, u dnevniku se odmah ispiše gruba procena koliko će obrada trajati.</li>
+    </ul>
+
+    <h3>Šta ovaj program uopšte radi?</h3>
+    <p>Zamisli da imaš staru knjigu koju je neko skenirao — svaka strana je samo <strong>slika</strong>, kao fotografija. Na kompjuteru ne možeš da selektuješ ili kopiraš taj tekst, jer za kompjuter to nije tekst, nego crtež stranice. Ovaj program to rešava: pogleda svaku sliku, "pročita" šta na njoj piše (to se zove <strong>OCR</strong> — skraćeno od "optičko prepoznavanje slova", tj. mašina gleda sliku i prepozna slova kao slova), i onda sve to prekuca u pravi Word dokument koji možeš da otvoriš, čitaš, pretražuješ i menjaš kao svaki drugi tekst.</p>
+    <p>Poseban je po tome što ume da pročita <strong>i ćirilicu i latinicu u istoj knjizi</strong>, ne meša ih i ne prepravlja jedno pismo u drugo — piše tačno onako kako je napisano u originalu.</p>
+
+    <h3>Ko zapravo "čita" sliku?</h3>
+    <p>Program sam po sebi ne zna da čita — on samo šalje sliku strane jednoj <strong>veštačkoj inteligenciji</strong> (AI) preko interneta, ta AI pročita tekst i pošalje ga nazad. Postoje dve firme čiju AI možeš da koristiš:</p>
+    <ul>
+      <li><strong>Gemini</strong> — pravi ga Google</li>
+      <li><strong>Groq</strong> — druga firma, ima potpuno besplatnu opciju bez kartice</li>
+    </ul>
+    <p>Da bi program mogao da priča sa tom AI, treba mu tvoj lični <strong>API ključ</strong> — zamisli ga kao lozinku ili člansku kartu koja dokazuje "ovo sam ja, pusti me da koristim AI". Svaka firma ti daje svoj ključ, besplatno, kad napraviš nalog kod njih.</p>
+
+    <h3>Koraci, od početka do kraja — kako sve ovo zapravo ide</h3>
+    <ol>
+      <li><strong>Napraviš nalog i uzmeš ključ</strong> kod Gemini-ja ili Groq-a (uputstvo ispod).</li>
+      <li><strong>Nalepiš taj ključ</strong> u polje na ovoj stranici, i izabereš koji "model" (verziju AI) želiš da koristiš.</li>
+      <li><strong>Testiraš</strong> da li ključ radi — jedan brz probni poziv, da ne čekaš ceo posao pa da onda saznaš da nešto ne valja.</li>
+      <li><strong>Učitaš PDF</strong> knjige koju želiš da pretvoriš.</li>
+      <li><strong>Klikneš "Pokreni OCR"</strong> — program tada, jednu po jednu, uzima svaku stranu PDF-a, pretvara je u sliku, šalje AI-ju, čeka odgovor, i to skladišti.</li>
+      <li>Kad završi (ili kad ti zaustaviš), <strong>preuzimaš gotov Word dokument</strong>.</li>
+    </ol>
+    <p>Sve se ovo dešava lokalno u tvom browseru — PDF, slike i tekst ne prolaze ni kroz kakav naš server, idu direktno između tvog računara i AI firme koju si izabrao.</p>
+
+    <h3>Kako doći do API ključa</h3>
+    <p><strong>Gemini (Google):</strong></p>
+    <ol>
+      <li>Otvori <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></li>
+      <li>Prijavi se svojim Google nalogom (isti kao za Gmail)</li>
+      <li>Klikni dugme "Create API key"</li>
+      <li>Kopiraj taj dugačak niz slova i brojeva i nalepi ga u polje "Gemini API ključ" na ovoj stranici</li>
+    </ol>
+    <p><strong>Groq (potpuno besplatno, ne traži karticu):</strong></p>
+    <ol>
+      <li>Otvori <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a></li>
+      <li>Napravi nalog (email i lozinka su dovoljni)</li>
+      <li>Klikni "Create API Key"</li>
+      <li>Kopiraj ključ i nalepi ga u polje "Groq API ključ"</li>
+    </ol>
+    <p>Ključ nikad nikome ne šalji niti ga stavljaj na javna mesta (forum, grupa, snimak ekrana koji deliš) — ko god ga ima, može da ga koristi kao da je on ti.</p>
+
+    <h3>Sve što vidiš na ekranu, objašnjeno redom</h3>
+    <p><strong>Sasvim na vrhu stranice</strong> — dva čekboksa za pristupačnost: uvećan tekst i tamna pozadina sa žutim slovima za slabovide. Ne utiču ni na šta drugo, samo na izgled.</p>
+    <p><strong>1. AI provajder i API ključ</strong> — ovde biraš Gemini ili Groq, unosiš ključ, i biraš model (verziju AI). Jeftiniji/brži modeli koštaju manje ali ponekad greše na gustom tekstu; jači modeli su tačniji ali skuplji i sporiji. Dugme "Testiraj ključ i model" šalje jedan mali probni upit da odmah znaš da li sve radi.</p>
+    <p><strong>2. PDF dokument</strong> — ovde prevlačiš ili klikom biraš PDF fajl sa svog računara. Ispod toga tri čekboksa:</p>
+    <ul>
+      <li><em>Visok kvalitet skeniranja</em> — slika se pravi u većoj rezoluciji, bolje za sitna slova, ali sporije i malo skuplje</li>
+      <li><em>Kompaktniji izgled Word stranice</em> — uže margine i manji font u finalnom dokumentu, da bude bliže broju strana kao u originalnoj knjizi</li>
+      <li><em>Sumnjive strane izdvoj u poseban dokument za proveru</em> — ako neka strana ne uspe kako treba, ne ulazi u glavni fajl nego u drugi, poseban fajl koji kasnije pregledaš</li>
+      <li><em>Zvučna upozorenja</em> — program pusti zvuk kad nešto nije glatko prošlo (objašnjeno u sledećem odeljku)</li>
+    </ul>
+    <p><strong>3. Opcije za duge dokumente</strong> — korisno za knjige sa stotinama strana:</p>
+    <ul>
+      <li><em>Počni od strane / Završi na strani</em> — obradi samo deo knjige, ne mora sve od početka do kraja</li>
+      <li><em>Pauza između poziva</em> — koliko milisekundi program sačeka između dve strane, da ne pošalje previše zahteva prebrzo</li>
+      <li><em>Konkretne strane</em> — ako ti treba baš strana 8, 45 i 132 (a ne sve od-do), upišeš ih ovde odvojene zapetama, i to ima prednost nad "od-do" poljima</li>
+      <li><em>Rezervni model</em> i čekbox <em>Koristi rezervni model</em> — ako se neka strana zaglavi (Gemini samo), probaj je na drugom, jačem modelu pre nego što odustaneš</li>
+    </ul>
+    <p><strong>4. Pokreni prepoznavanje</strong> — glavno dugme koje sve pokreće, dugme za zaustavljanje, traka napretka, dnevnik (log) sa porukama iz kojih vidiš šta se dešava strana po stranu, i na kraju dugmad za preuzimanje gotovih fajlova.</p>
+
+    <h3>Šta znače boje i zvukovi u dnevniku (logu)</h3>
+    <ul>
+      <li><strong>Obična (crna) linija</strong> — strana je prošla bez problema</li>
+      <li><strong>Žuta (upozorenje)</strong> — nešto se ponovilo ili je AI privremeno vratio grešku, ali program to sam rešava</li>
+      <li><strong>Crvena (greška)</strong> — strana definitivno nije uspela, ili je nastao ozbiljniji problem</li>
+      <li><strong>Kratak dupli zvučni bip</strong> — čuješ ga kad strana upadne u "petlju" (AI ponavlja isti red iznova) i program pokušava ponovo</li>
+      <li><strong>Duži, opadajući zvuk</strong> — čuješ ga kad strana konačno ne uspe ni posle svih pokušaja, ili kad AI firma odbije tvoj ključ</li>
+    </ul>
+    <p>Ovo je posebno korisno ako ne gledaš stalno u ekran — zvuk ti kaže da nešto treba da proveriš, a da ne moraš da pratiš svaku liniju teksta koja se pojavljuje.</p>
+
+    <h3>Koliko puta program pokušava pre nego što odustane</h3>
+    <ul>
+      <li><strong>Kad se tekst ponavlja (petlja)</strong> — probaj do 5 puta ukupno na istom modelu (1 prvi put + 4 dodatna pokušaja). Ako je uključen rezervni model, ide se još 1 pokušaj na njemu — znači najviše 6 poziva za jednu jedinu stranu.</li>
+      <li><strong>Kad AI firma vrati privremenu grešku</strong> (server je zauzet, ili si poslao previše zahteva odjednom) — do 5 pokušaja, sa sve dužom pauzom između svakog.</li>
+      <li>Tek kad ni to ne pomogne, strana se konačno označi kao neuspela.</li>
+    </ul>
+
+    <h3>Kako nastaviti prekinutu knjigu</h3>
+    <p>Ako se obrada negde prekine — klikneš "Zaustavi", pukne internet, zatvoriš karticu, ili ti AI firma odbije ključ — ništa nije izgubljeno:</p>
+    <ol>
+      <li>Dugme "Preuzmi urađeno do sada" se samo osvežava na svakih 10 strana dok program radi — skoro ceo posao ti je već sačuvan, i bez da klikneš na "Zaustavi".</li>
+      <li>Pogledaj u dnevniku (logu) koja je poslednja strana uspešno obrađena.</li>
+      <li>U polje "Počni od strane" upiši sledeći broj (npr. ako je stalo na strani 240, upiši 241) i pokreni OCR ponovo — ključ i model ostaju isti kao ranije.</li>
+      <li>Dobićeš drugi Word fajl sa nastavkom. Otvori prvi fajl u Wordu, klikni Insert &rarr; Text from File, izaberi drugi fajl — tako ih spojiš u jedan.</li>
+    </ol>
+
+    <h3>Najčešće greške i šta znače</h3>
+    <ul>
+      <li><strong>"API key not valid"</strong> — proveri da li si dobro kopirao ceo ključ, bez razmaka. Kod Gemini-ja ovo ume da bude privremena, poznata greška na njihovoj strani koja se sama povuče posle par pokušaja.</li>
+      <li><strong>Previše zahteva (kod 429)</strong> — poslao si previše poziva u kratkom vremenu; sačekaj malo ili povećaj "Pauzu između poziva".</li>
+      <li><strong>Prekoračen limit tokena (kod Groq-a)</strong> — ta konkretna strana je preglomazna (previše teksta) za jedan poziv na besplatnom nivou; ide u dokument za proveru, ne zaustavlja ostatak knjige.</li>
+    </ul>
+
+    <h3>Da li je ovo bezbedno?</h3>
+    <p>Tvoj API ključ ide isključivo direktno ka AI firmi koju si izabrao (Google ili Groq) — ne čuva se nigde, ne šalje se ni na kakav treći server, i nestaje čim zatvoriš ovu stranicu. Isto važi za sam PDF i prepoznati tekst — sve ostaje između tvog računara i AI firme.</p>
+
+    <table class="shortcuts-table">
+      <tr><td><kbd>Alt+P</kbd></td><td>Pokreni OCR</td></tr>
+      <tr><td><kbd>Alt+Z</kbd></td><td>Zaustavi</td></tr>
+      <tr><td><kbd>Alt+T</kbd></td><td>Testiraj ključ i model</td></tr>
+      <tr><td><kbd>Alt+H</kbd></td><td>Otvori/zatvori Pomoć</td></tr>
+    </table>
+    <p>Tačna kombinacija zavisi od browsera: Chrome/Edge na Windows-u koriste samo Alt+slovo, Firefox koristi Alt+Shift+slovo. Kad se fokus tastaturom (Tab) nađe na dugmetu, čitač ekrana najavljuje i prečicu.</p>
+  </details>
+
+
+  <header>
+    <p class="kicker">OCR &middot; Ćirilica + Latinica &middot; Word izlaz &middot; v2.0</p>
+    <h1>Skener dokumenata: PDF → DOCX</h1>
+    <p class="lead">Učitaj slikovni (skenirani) PDF, prepoznaj tekst preko Gemini API-ja i preuzmi gotov Word dokument. Podržan mešoviti tekst na srpskoj ćirilici i latinici, kao i drugi jezici u istom dokumentu.</p>
+    <div class="scanbar" aria-hidden="true"></div>
+  </header>
+
+  <section class="card">
+    <h2><span class="num">1</span> AI provajder i API ključ</h2>
+    <p class="hint">Ključ se koristi samo u tvom browseru za pozive ka izabranom provajderu i nigde se ne čuva niti šalje na drugi server.</p>
+    <div class="field">
+      <label for="providerSelect">Provajder</label>
+      <select id="providerSelect">
+        <option value="gemini" selected>Gemini (Google)</option>
+        <option value="groq">Groq (besplatan nivo, bez kartice)</option>
+      </select>
+    </div>
+    <div class="row" id="geminiProviderFields">
+      <div class="field">
+        <label for="apiKey">Gemini API ključ</label>
+        <input type="password" id="apiKey" autocomplete="off" placeholder="AQ...">
+      </div>
+      <div class="field">
+        <label for="modelSelect">Model</label>
+        <select id="modelSelect">
+          <option value="gemini-3.1-flash-lite" selected>gemini-3.1-flash-lite (najjeftiniji, naslednik 2.5-flash-lite)</option>
+          <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+          <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (jeftin)</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash (skuplji, ponekad zauzet)</option>
+          <option value="gemini-4-hydrogen">gemini-4-hydrogen (najnoviji, brz, ponekad zauzet)</option>
+        </select>
+      </div>
+    </div>
+    <div class="row" id="groqProviderFields" style="display:none;">
+      <div class="field">
+        <label for="groqApiKey">Groq API ključ</label>
+        <input type="password" id="groqApiKey" autocomplete="off" placeholder="gsk_...">
+      </div>
+      <div class="field">
+        <label for="groqModelSelect">Model</label>
+        <select id="groqModelSelect">
+          <option value="qwen/qwen3.6-27b" selected>qwen/qwen3.6-27b (preporučeno, vision)</option>
+          <option value="meta-llama/llama-4-maverick-17b-128e-instruct">llama-4-maverick-17b-128e-instruct</option>
+          <option value="meta-llama/llama-4-scout-17b-16e-instruct">llama-4-scout-17b-16e-instruct</option>
+        </select>
+      </div>
+    </div>
+    <div class="check-row">
+      <input type="checkbox" id="rememberKey">
+      <label for="rememberKey">Zapamti ključeve na ovom računaru (ostaju samo u ovom browseru, nikad se ne šalju nikuda)</label>
+    </div>
+    <button type="button" id="testKeyBtn" accesskey="t" title="Prečica: Alt+T" aria-keyshortcuts="Alt+T" style="margin-top:4px;background:#eef1f3;color:var(--ink);">Testiraj ključ i model</button>
+    <span id="testKeyResult" role="status" aria-live="polite" style="display:block;margin-top:10px;font-size:.9rem;"></span>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span> PDF dokument</h2>
+    <p class="hint">Prevuci fajl ovde ili klikni da izabereš PDF sa računara.</p>
+    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-describedby="fileName">
+      <p><strong>Klikni ili prevuci PDF</strong></p>
+      <p>Samo .pdf fajlovi</p>
+      <p id="fileName">Nijedan fajl nije izabran</p>
+    </div>
+    <p id="pageCountHint" class="hint" style="margin:8px 0 0;" aria-live="polite"></p>
+    <input type="file" id="fileInput" accept="application/pdf">
+
+    <div class="check-row">
+      <input type="checkbox" id="highQuality">
+      <label for="highQuality">Visok kvalitet skeniranja (sporije, bolje za sitan tekst)</label>
+    </div>
+    <small class="note">Preporuka: uključi za stare, mutne ili gusto štampane skenove.</small>
+
+    <div class="check-row">
+      <input type="checkbox" id="compactLayout">
+      <label for="compactLayout">Kompaktniji izgled Word stranice (uže margine, manji font — bliže broju strana originala)</label>
+    </div>
+    <div class="check-row">
+      <input type="checkbox" id="skipInlineNotice" checked>
+      <label for="skipInlineNotice">Sumnjive strane izdvoj u poseban dokument za proveru (glavni dokument ostaje čist, samo dobre strane)</label>
+    </div>
+    <div class="check-row">
+      <input type="checkbox" id="soundAlerts" checked>
+      <label for="soundAlerts">Zvučna upozorenja: kratak dupli bip kod ponavljanja stranice, teži opadajući ton kod potpunog neuspeha</label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">3</span> Opcije za duge dokumente</h2>
+    <p class="hint">Korisno za knjige i duge skenove — omogućava nastavak posla ako se prekine, i kontrolu tempa da se izbegne ograničenje broja poziva (rate limit).</p>
+    <div class="row">
+      <div class="field">
+        <label for="startPage">Počni od strane</label>
+        <input type="text" id="startPage" value="1" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label for="endPage">Završi na strani</label>
+        <input type="text" id="endPage" placeholder="poslednja strana" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label for="delayMs">Pauza između poziva (ms)</label>
+        <input type="text" id="delayMs" value="250" inputmode="numeric">
+      </div>
+    </div>
+    <div class="field">
+      <label for="specificPages">Ili konkretne strane (odvojene zapetama — ima prednost nad "od-do")</label>
+      <input type="text" id="specificPages" placeholder="npr. 8, 45, 132">
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="fallbackModel">Rezervni model (kod ponavljanja)</label>
+        <select id="fallbackModel" disabled>
+          <option value="">isti kao glavni</option>
+          <option value="gemini-3.5-flash" selected>gemini-3.5-flash</option>
+          <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+          <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+        </select>
+      </div>
+    </div>
+    <div class="check-row">
+      <input type="checkbox" id="useFallback">
+      <label for="useFallback">Koristi rezervni model kad se strana zaglavi u ponavljanju (dodatni trošak, sporije)</label>
+    </div>
+    <small class="note">Ako je isključeno (podrazumevano), zaglavljena strana samo dobija upozorenje u dokumentu za ručnu proveru — ne prelazi se automatski na drugi, skuplji model.</small>
+    <small class="note">Ako se obrada negde prekine, upiši "Počni od strane" tu gde je stala i pokreni ponovo — dobićeš drugi .docx koji spojiš sa prvim u Wordu (Insert &rarr; Text from File).</small>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">4</span> Pokreni prepoznavanje</h2>
+    <div class="row" style="align-items:flex-start;">
+      <button class="primary" id="startBtn" accesskey="p" title="Prečica: Alt+P" aria-keyshortcuts="Alt+P" disabled>Pokreni OCR</button>
+      <button type="button" id="stopBtn" accesskey="z" title="Prečica: Alt+Z" aria-keyshortcuts="Alt+Z" style="display:none;background:var(--alert);color:#fff;">Zaustavi</button>
+      <a class="button" id="checkpointLink" style="display:none;" download="delimicno.docx">Preuzmi urađeno do sada</a>
+    </div>
+
+    <div class="status-line" id="statusLine" role="status" aria-live="polite" style="display:none;">
+      <span id="statusText">Priprema...</span>
+    </div>
+    <progress id="progressBar" value="0" max="100" style="display:none;"></progress>
+
+    <ul id="log" aria-label="Dnevnik obrade"></ul>
+    <button type="button" id="downloadLogBtn" style="margin-top:10px;background:#eef1f3;color:var(--ink);display:none;">Preuzmi log (.txt)</button>
+
+    <div class="error-box" id="errorBox" role="alert"></div>
+
+    <div class="result" id="result">
+      <p><strong id="resultText">Dokument je spreman.</strong></p>
+      <a class="button" id="downloadLink" download="dokument.docx">Preuzmi Word dokument (.docx)</a>
+      <a class="button" id="reviewDownloadLink" style="display:none;background:#946200;" download="za-proveru.docx">Preuzmi strane za proveru (.docx)</a>
+    </div>
+  </section>
+
+  <footer>
+    Sve se izvršava lokalno u browseru — PDF, slike i tekst ne prolaze ni kroz jedan server osim Gemini API-ja za samo prepoznavanje teksta.
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  const dropzone = document.getElementById("dropzone");
+  const fileInput = document.getElementById("fileInput");
+  const fileNameEl = document.getElementById("fileName");
+  const startBtn = document.getElementById("startBtn");
+  const stopBtn = document.getElementById("stopBtn");
+  const providerSelect = document.getElementById("providerSelect");
+  const geminiProviderFields = document.getElementById("geminiProviderFields");
+  const groqProviderFields = document.getElementById("groqProviderFields");
+  const apiKeyInput = document.getElementById("apiKey");
+  const modelSelect = document.getElementById("modelSelect");
+  const groqApiKeyInput = document.getElementById("groqApiKey");
+  const groqModelSelect = document.getElementById("groqModelSelect");
+  const highQuality = document.getElementById("highQuality");
+  const compactLayoutInput = document.getElementById("compactLayout");
+  const statusLine = document.getElementById("statusLine");
+  const statusText = document.getElementById("statusText");
+  const progressBar = document.getElementById("progressBar");
+  const logEl = document.getElementById("log");
+  const downloadLogBtn = document.getElementById("downloadLogBtn");
+  const errorBox = document.getElementById("errorBox");
+  const resultBox = document.getElementById("result");
+  const resultText = document.getElementById("resultText");
+  const downloadLink = document.getElementById("downloadLink");
+  const reviewDownloadLink = document.getElementById("reviewDownloadLink");
+  const startPageInput = document.getElementById("startPage");
+  const endPageInput = document.getElementById("endPage");
+  const delayMsInput = document.getElementById("delayMs");
+  const specificPagesInput = document.getElementById("specificPages");
+  const fallbackModelInput = document.getElementById("fallbackModel");
+  const useFallbackInput = document.getElementById("useFallback");
+  const skipInlineNoticeInput = document.getElementById("skipInlineNotice");
+  const soundAlertsInput = document.getElementById("soundAlerts");
+  const bigTextToggle = document.getElementById("bigTextToggle");
+  const highContrastToggle = document.getElementById("highContrastToggle");
+  bigTextToggle.addEventListener("change", () => {
+    document.body.classList.toggle("big-text", bigTextToggle.checked);
+  });
+  highContrastToggle.addEventListener("change", () => {
+    document.body.classList.toggle("high-contrast", highContrastToggle.checked);
+  });
+
+  downloadLogBtn.addEventListener("click", () => {
+    if(logEntries.length === 0) return;
+    const blob = new Blob([logEntries.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    a.href = url;
+    a.download = `ocr-log_${stamp}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  const checkpointLink = document.getElementById("checkpointLink");
+  const testKeyBtn = document.getElementById("testKeyBtn");
+  const testKeyResult = document.getElementById("testKeyResult");
+  const rememberKeyInput = document.getElementById("rememberKey");
+  const pageCountHint = document.getElementById("pageCountHint");
+
+  let selectedFile = null;
+  let objectUrlToRevoke = null;
+  let reviewUrlToRevoke = null;
+  let checkpointUrlToRevoke = null;
+  let currentPageTexts = [];
+  let checkpointBusy = false;
+  let cancelRequested = false;
+  let ocrRunning = false;
+
+  window.addEventListener("beforeunload", (e) => {
+    if(ocrRunning){
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  const LS_REMEMBER = "ocrRememberKey";
+  const LS_GEMINI_KEY = "ocrGeminiKey";
+  const LS_GROQ_KEY = "ocrGroqKey";
+
+  function loadRememberedKeys(){
+    try {
+      const remember = localStorage.getItem(LS_REMEMBER) === "1";
+      rememberKeyInput.checked = remember;
+      if(remember){
+        const g = localStorage.getItem(LS_GEMINI_KEY);
+        const q = localStorage.getItem(LS_GROQ_KEY);
+        if(g) apiKeyInput.value = g;
+        if(q) groqApiKeyInput.value = q;
+      }
+    } catch(e){ /* localStorage nedostupan (npr. privatni mod) - tiho ignorisi */ }
+  }
+
+  function persistKeysIfNeeded(){
+    try {
+      if(rememberKeyInput.checked){
+        localStorage.setItem(LS_REMEMBER, "1");
+        localStorage.setItem(LS_GEMINI_KEY, apiKeyInput.value.trim());
+        localStorage.setItem(LS_GROQ_KEY, groqApiKeyInput.value.trim());
+      } else {
+        localStorage.removeItem(LS_REMEMBER);
+        localStorage.removeItem(LS_GEMINI_KEY);
+        localStorage.removeItem(LS_GROQ_KEY);
+      }
+    } catch(e){ /* localStorage nedostupan - tiho ignorisi */ }
+  }
+
+  rememberKeyInput.addEventListener("change", persistKeysIfNeeded);
+  apiKeyInput.addEventListener("input", () => { if(rememberKeyInput.checked) persistKeysIfNeeded(); });
+  groqApiKeyInput.addEventListener("input", () => { if(rememberKeyInput.checked) persistKeysIfNeeded(); });
+
+  let audioCtx = null;
+  function getAudioCtx(){
+    if(!audioCtx){
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if(!Ctx) return null;
+      audioCtx = new Ctx();
+    }
+    if(audioCtx.state === "suspended"){
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+  function beep(freq, durMs, delayMs, type){
+    if(!soundAlertsInput.checked) return;
+    try {
+      const ctx = getAudioCtx();
+      if(!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type || "sine";
+      osc.frequency.value = freq;
+      gain.gain.value = 0.18;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const t0 = ctx.currentTime + delayMs / 1000;
+      osc.start(t0);
+      osc.stop(t0 + durMs / 1000);
+    } catch(e){ /* zvuk nije kritičan, ignoriši grešku */ }
+  }
+  function playRetrySound(){
+    beep(720, 110, 0, "sine");
+    beep(720, 110, 170, "sine");
+  }
+  function playFailSound(){
+    beep(480, 220, 0, "square");
+    beep(300, 320, 240, "square");
+  }
+
+  const logEntries = [];
+  function log(message, kind){
+    const li = document.createElement("li");
+    if(kind === true || kind === "err") li.className = "err";
+    else if(kind === "warn") li.className = "warn";
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    const timeStr = new Date().toLocaleTimeString("sr-RS");
+    tag.textContent = timeStr;
+    li.appendChild(tag);
+    const msg = document.createElement("span");
+    msg.textContent = message;
+    li.appendChild(msg);
+    logEl.appendChild(li);
+    logEl.scrollTop = logEl.scrollHeight;
+    logEntries.push(`[${timeStr}] ${message}`);
+    downloadLogBtn.style.display = "inline-block";
+  }
+
+  function setStatus(text){
+    statusLine.style.display = "flex";
+    statusText.textContent = text;
+  }
+
+  function showError(text){
+    errorBox.textContent = text;
+    errorBox.classList.add("show");
+  }
+  function clearError(){
+    errorBox.classList.remove("show");
+    errorBox.textContent = "";
+  }
+
+  async function pickFile(file){
+    if(!file){return;}
+    if(file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")){
+      showError("Molim izaberi fajl u PDF formatu.");
+      return;
+    }
+    clearError();
+    selectedFile = file;
+    fileNameEl.textContent = file.name;
+    startBtn.disabled = false;
+    pageCountHint.textContent = "Učitavam broj strana...";
+    try {
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      pageCountHint.textContent = `PDF ima ${pdf.numPages} strana(u).`;
+    } catch(e){
+      pageCountHint.textContent = "";
+    }
+  }
+
+  async function tryTestRequest(url, apiKey, authMode){
+    const headers = authMode === "bearer"
+      ? { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` }
+      : { "Content-Type": "application/json", "x-goog-api-key": apiKey };
+    const resp = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ contents: [{ parts: [{ text: "Odgovori samo sa: OK" }] }] })
+    });
+    const data = await resp.json().catch(() => null);
+    return { resp, data };
+  }
+
+  async function tryGroqTestRequest(apiKey, model){
+    const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: model,
+        messages: [{ role: "user", content: "Odgovori samo sa: OK" }],
+        max_tokens: 10
+      })
+    });
+    const data = await resp.json().catch(() => null);
+    return { resp, data };
+  }
+
+  testKeyBtn.addEventListener("click", async () => {
+    const provider = currentProvider();
+    const apiKey = currentApiKey();
+    const model = currentModel();
+    if(!apiKey){
+      testKeyResult.style.color = "var(--alert)";
+      testKeyResult.textContent = provider === "groq" ? "Prvo unesi Groq API ključ." : "Prvo unesi Gemini API ključ.";
+      return;
+    }
+    testKeyBtn.disabled = true;
+    testKeyResult.style.color = "var(--ink-soft)";
+    testKeyResult.textContent = `Šaljem probni zahtev ka ${model}...`;
+
+    if(provider === "groq"){
+      try {
+        const { resp, data } = await tryGroqTestRequest(apiKey, model);
+        if(resp.ok){
+          testKeyResult.style.color = "#1c7a52";
+          testKeyResult.textContent = `Radi — ${model} je dostupan za ovaj Groq ključ (status ${resp.status}).`;
+        } else {
+          const msg = data && data.error && data.error.message ? data.error.message : `HTTP ${resp.status}`;
+          testKeyResult.style.color = "var(--alert)";
+          testKeyResult.textContent = `Ne radi za ${model}: ${msg}`;
+        }
+      } catch(e){
+        testKeyResult.style.color = "var(--alert)";
+        testKeyResult.textContent = "Mrežna greška prilikom testiranja.";
+      } finally {
+        testKeyBtn.disabled = false;
+      }
+      return;
+    }
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    try {
+      let { resp, data } = await tryTestRequest(url, apiKey, "header");
+      if(resp.status === 401){
+        testKeyResult.textContent = `x-goog-api-key ne radi, probam Authorization: Bearer...`;
+        ({ resp, data } = await tryTestRequest(url, apiKey, "bearer"));
+        if(resp.ok){
+          testKeyResult.style.color = "#1c7a52";
+          testKeyResult.textContent = `Radi — ${model} je dostupan, ali samo preko Authorization: Bearer (ne preko x-goog-api-key). Aplikacija će to automatski koristiti.`;
+          testKeyBtn.disabled = false;
+          return;
+        }
+      }
+      if(resp.ok){
+        testKeyResult.style.color = "#1c7a52";
+        testKeyResult.textContent = `Radi — ${model} je dostupan za ovaj ključ (status ${resp.status}).`;
+      } else {
+        const msg = data && data.error && data.error.message ? data.error.message : `HTTP ${resp.status}`;
+        testKeyResult.style.color = "var(--alert)";
+        testKeyResult.textContent = `Ne radi za ${model}: ${msg}`;
+      }
+    } catch(e){
+      testKeyResult.style.color = "var(--alert)";
+      testKeyResult.textContent = "Mrežna greška prilikom testiranja.";
+    } finally {
+      testKeyBtn.disabled = false;
+    }
+  });
+
+  providerSelect.addEventListener("change", () => {
+    const isGroq = providerSelect.value === "groq";
+    geminiProviderFields.style.display = isGroq ? "none" : "flex";
+    groqProviderFields.style.display = isGroq ? "flex" : "none";
+    testKeyResult.textContent = "";
+    useFallbackInput.disabled = isGroq;
+    if(isGroq){
+      useFallbackInput.checked = false;
+      fallbackModelInput.disabled = true;
+    }
+  });
+
+  function currentProvider(){ return providerSelect.value; }
+  function currentApiKey(){ return currentProvider() === "groq" ? groqApiKeyInput.value.trim() : apiKeyInput.value.trim(); }
+  function currentModel(){ return currentProvider() === "groq" ? groqModelSelect.value : modelSelect.value; }
+
+  dropzone.addEventListener("click", () => fileInput.click());
+
+  useFallbackInput.addEventListener("change", () => {
+    fallbackModelInput.disabled = !useFallbackInput.checked;
+  });
+  dropzone.addEventListener("keydown", (e) => {
+    if(e.key === "Enter" || e.key === " "){
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+  fileInput.addEventListener("change", (e) => pickFile(e.target.files[0]));
+
+  ["dragenter","dragover"].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.add("drag");
+    });
+  });
+  ["dragleave","drop"].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("drag");
+    });
+  });
+  dropzone.addEventListener("drop", (e) => {
+    const file = e.dataTransfer.files && e.dataTransfer.files[0];
+    pickFile(file);
+  });
+
+  function escapeXml(str){
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  }
+
+  function sanitizeControlChars(str){
+    // Keep tabs/newlines, strip other control chars invalid in XML 1.0
+    return str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+  }
+
+  const CONTENT_TYPES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+</Types>`;
+
+  const ROOT_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+  const DOC_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+  function buildStylesXml(compact){
+    const sz = compact ? 20 : 24;
+    const spacingAfter = compact ? 60 : 160;
+    const line = compact ? 240 : 276;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:docDefaults>
+<w:rPrDefault><w:rPr>
+<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/>
+<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>
+<w:lang w:val="sr-Latn-RS" w:bidi="ar-SA"/>
+</w:rPr></w:rPrDefault>
+</w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+<w:name w:val="Normal"/>
+<w:pPr><w:spacing w:after="${spacingAfter}" w:line="${line}" w:lineRule="auto"/></w:pPr>
+</w:style>
+</w:styles>`;
+  }
+
+  function buildDocumentXml(pages, compact){
+    const parts = [];
+    pages.forEach((pageText, idx) => {
+      const clean = sanitizeControlChars(pageText || "");
+      // stvarni pasusi = razdvojeni praznim redom (jedan ili više)
+      const paragraphs = clean.split(/\n\s*\n+/);
+      paragraphs.forEach(rawPara => {
+        // unutar pasusa: spoji ostatke prelomljenih redova u jedan red
+        const joined = rawPara.split(/\r\n|\r|\n/).map(l => l.trim()).filter(l => l.length > 0).join(" ").trim();
+        if(joined.length > 0){
+          parts.push(`<w:p><w:r><w:t xml:space="preserve">${escapeXml(joined)}</w:t></w:r></w:p>`);
+        }
+      });
+      if(idx < pages.length - 1){
+        parts.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+      }
+    });
+    const margin = compact ? 720 : 1417;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:body>
+${parts.join("\n")}
+<w:sectPr>
+<w:pgSz w:w="11906" w:h="16838"/>
+<w:pgMar w:top="${margin}" w:right="${margin}" w:bottom="${margin}" w:left="${margin}" w:header="708" w:footer="708" w:gutter="0"/>
+</w:sectPr>
+</w:body>
+</w:document>`;
+  }
+
+  async function buildDocxBlob(pages, compact){
+    const zip = new JSZip();
+    zip.file("[Content_Types].xml", CONTENT_TYPES);
+    zip.folder("_rels").file(".rels", ROOT_RELS);
+    const word = zip.folder("word");
+    word.file("document.xml", buildDocumentXml(pages, compact));
+    word.file("styles.xml", buildStylesXml(compact));
+    word.folder("_rels").file("document.xml.rels", DOC_RELS);
+    return zip.generateAsync({
+      type: "blob",
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    });
+  }
+
+  async function renderPageToBase64(pdf, pageNum, scale){
+    const page = await pdf.getPage(pageNum);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext("2d");
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+    return dataUrl.split(",")[1];
+  }
+
+  const OCR_PROMPT = `Ti si OCR sistem specijalizovan za tekst na srpskom jeziku, uključujući mešoviti tekst na ćirilici i latinici u istom dokumentu, kao i za druge jezike koji se mogu pojaviti.
+
+Pažljivo prepiši SAV vidljivi tekst sa slike, tačno onako kako je napisan, ali ga organizuj u prave pasuse:
+- Zadrži originalno pismo svake reči i rečenice (ne transliteruj ćirilicu u latinicu niti obrnuto).
+- REKONSTRUIŠI PASUSE onako kako se logički čitaju: ako je štampani red prelomljen samo zato što je stigao do kraja linije (rečenica se nastavlja u sledećem redu), spoji ga sa sledećim redom razmakom — ne pravi novi pasus za svaki štampani red.
+- Prazan red (dupli prelom reda) koristi SAMO između stvarnih pasusa, naslova ili odeljaka, nikako posle svakog štampanog reda.
+- Ne ispravljaj pravopis i ne dodaji svoj tekst, komentar, naslov ili objašnjenje.
+- Na slici mogu postojati ilustracije, fotografije, mape, crteži ili dijagrami koji nisu tekst — njih potpuno ignoriši i ne opisuj, ne izmišljaj tekst za njih. Prepiši SAMO stvarno odštampan/napisan tekst (uključujući stvarne natpise, oznake i potpise ispod slika ako postoje kao tekst).
+- Svaku rečenicu i svaki pasus napiši TAČNO JEDNOM — nikada ne ponavljaj isti red, rečenicu ili frazu više puta zaredom.
+- Ako na slici nema teksta, vrati prazan odgovor.
+
+Vrati ISKLJUČIVO prepisani tekst organizovan u pasuse razdvojene praznim redom, bez uvodne rečenice.`;
+
+  const ANTI_REPEAT_NOTE = `
+
+VAŽNO: prethodni pokušaj je rezultovao ponavljanjem istog reda/fraze mnogo puta. Ovog puta napiši svaki red SAMO JEDNOM i stani čim prepišeš ceo vidljivi tekst — ne nastavljaj da ponavljaš.`;
+
+  async function callGemini(base64Image, apiKey, model, attempt, antiRepeat, authMode){
+    attempt = attempt || 1;
+    authMode = authMode || "header";
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const promptText = antiRepeat ? (OCR_PROMPT + ANTI_REPEAT_NOTE) : OCR_PROMPT;
+    const body = {
+      contents: [{
+        parts: [
+          { text: promptText },
+          { inline_data: { mime_type: "image/jpeg", data: base64Image } }
+        ]
+      }],
+      generationConfig: { temperature: 0.1, maxOutputTokens: 8192 }
+    };
+    const authHeaders = authMode === "bearer"
+      ? { "Authorization": `Bearer ${apiKey}` }
+      : { "x-goog-api-key": apiKey };
+
+    let resp;
+    try {
+      resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify(body)
+      });
+    } catch(networkErr){
+      if(attempt < 4){
+        log(`Mrežna greška ka Gemini API-ju — pokušaj ${attempt}, ponovni pokušaj za ${2 * attempt}s...`, "warn");
+        await new Promise(r => setTimeout(r, 2000 * attempt));
+        return callGemini(base64Image, apiKey, model, attempt + 1, antiRepeat, authMode);
+      }
+      throw new Error("Greška u mrežnoj konekciji ka Gemini API-ju.");
+    }
+
+    if(resp.status === 401 && authMode === "header"){
+      const peekText = await resp.clone().text().catch(() => "");
+      if(/OAuth 2 access token|ACCESS_TOKEN_TYPE_UNSUPPORTED/i.test(peekText)){
+        log("Header autentifikacija odbijena — probam Authorization: Bearer umesto x-goog-api-key...", "warn");
+        return callGemini(base64Image, apiKey, model, attempt, antiRepeat, "bearer");
+      }
+    }
+
+    const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+    if(RETRYABLE_STATUSES.has(resp.status) && attempt < 5){
+      const backoff = resp.status === 429 ? 1500 * attempt : 2000 * attempt;
+      log(`Gemini API vraća grešku ${resp.status} (privremeno) — pokušaj ${attempt}, novi pokušaj za ${Math.round(backoff/1000)}s...`, "warn");
+      await new Promise(r => setTimeout(r, backoff));
+      return callGemini(base64Image, apiKey, model, attempt + 1, antiRepeat, authMode);
+    }
+
+    // Gemini povremeno vraća "API key not valid" na 400 iako je ključ ispravan —
+    // poznata, dokumentovana greška na Google strani koja se sama povuče posle par pokušaja.
+    if(resp.status === 400 && attempt < 3){
+      let bodyCopy = null;
+      try { bodyCopy = await resp.clone().json(); } catch(_){}
+      const reason = bodyCopy && bodyCopy.error && bodyCopy.error.status;
+      if(reason === "INVALID_ARGUMENT"){
+        log(`Gemini API privremeno javlja "API key not valid" (poznata Google greška, ne mora značiti da je ključ pogrešan) — pokušaj ${attempt}, novi pokušaj za ${3 * attempt}s...`, "warn");
+        await new Promise(r => setTimeout(r, 3000 * attempt));
+        return callGemini(base64Image, apiKey, model, attempt + 1, antiRepeat, authMode);
+      }
+    }
+
+    if(!resp.ok){
+      let detail = "";
+      try {
+        const errJson = await resp.json();
+        detail = errJson && errJson.error && errJson.error.message ? errJson.error.message : "";
+      } catch(_){}
+      const err = new Error(`Gemini API greška (${resp.status})${detail ? ": " + detail : ""}`);
+      if(resp.status === 400 && /api key/i.test(detail)){
+        err.fatal = true;
+      }
+      throw err;
+    }
+
+    const data = await resp.json();
+    const candidate = data.candidates && data.candidates[0];
+    if(!candidate || !candidate.content || !candidate.content.parts){
+      return "";
+    }
+    return candidate.content.parts.map(p => p.text || "").join("");
+  }
+
+  async function updateCheckpoint(pageList, autoDownload){
+    if(checkpointBusy || currentPageTexts.length === 0) return;
+    checkpointBusy = true;
+    try {
+      const blob = await buildDocxBlob(currentPageTexts, compactLayoutInput.checked);
+      if(checkpointUrlToRevoke){
+        URL.revokeObjectURL(checkpointUrlToRevoke);
+      }
+      const url = URL.createObjectURL(blob);
+      checkpointUrlToRevoke = url;
+      checkpointLink.href = url;
+      const firstPage = pageList[0];
+      const lastPage = pageList[currentPageTexts.length - 1];
+      const label = (lastPage - firstPage + 1 === currentPageTexts.length) ? `${firstPage}\u2013${lastPage}` : `${firstPage}...${lastPage}`;
+      checkpointLink.textContent = `Preuzmi urađeno do sada (strane ${label})`;
+      const baseName = selectedFile ? selectedFile.name.replace(/\.pdf$/i, "") : "dokument";
+      const checkpointName = `${baseName}_delimicno_${firstPage}-${lastPage}.docx`;
+      checkpointLink.download = checkpointName;
+      checkpointLink.style.display = "inline-block";
+
+      if(autoDownload){
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = checkpointName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        log(`Automatski sacuvan medjurezultat u Downloads folder (strane ${label}) - osiguranje za slucaj pada browsera.`);
+      }
+    } catch(e){
+      // tiho ignorišemo grešku pri pravljenju checkpointa, glavni tok nastavlja
+    } finally {
+      checkpointBusy = false;
+    }
+  }
+
+  function looksRepetitive(text){
+    if(!text || text.length < 60) return false;
+
+    // Karakter-nivo petlja: isti blok od 20+ znakova ponovljen 4+ puta zaredom
+    if(/(.{20,}?)\1{3,}/s.test(text)){
+      return true;
+    }
+
+    // Red-nivo petlja: ista netrivijalna linija dominira tekstom
+    const lines = text.split(/\r\n|\r|\n/).map(l => l.trim()).filter(l => l.length > 12);
+    if(lines.length >= 4){
+      const counts = {};
+      let maxCount = 0;
+      for(const line of lines){
+        counts[line] = (counts[line] || 0) + 1;
+        if(counts[line] > maxCount) maxCount = counts[line];
+      }
+      if(maxCount >= 4 && (maxCount / lines.length) > 0.4){
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async function callGroq(base64Image, apiKey, model, attempt, antiRepeat){
+    attempt = attempt || 1;
+    const url = "https://api.groq.com/openai/v1/chat/completions";
+    const promptText = antiRepeat ? (OCR_PROMPT + ANTI_REPEAT_NOTE) : OCR_PROMPT;
+    const body = {
+      model: model,
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: promptText },
+          { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64Image}` } }
+        ]
+      }],
+      temperature: 0.1,
+      max_tokens: 4096
+    };
+
+    let resp;
+    try {
+      resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+        body: JSON.stringify(body)
+      });
+    } catch(networkErr){
+      if(attempt < 4){
+        log(`Mrežna greška ka Groq API-ju — pokušaj ${attempt}, ponovni pokušaj za ${2 * attempt}s...`, "warn");
+        await new Promise(r => setTimeout(r, 2000 * attempt));
+        return callGroq(base64Image, apiKey, model, attempt + 1, antiRepeat);
+      }
+      throw new Error("Greška u mrežnoj konekciji ka Groq API-ju.");
+    }
+
+    const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+    if(RETRYABLE_STATUSES.has(resp.status) && attempt < 5){
+      const backoff = resp.status === 429 ? 2000 * attempt : 2000 * attempt;
+      log(`Groq API vraća grešku ${resp.status} (privremeno) — pokušaj ${attempt}, novi pokušaj za ${Math.round(backoff/1000)}s...`, "warn");
+      await new Promise(r => setTimeout(r, backoff));
+      return callGroq(base64Image, apiKey, model, attempt + 1, antiRepeat);
+    }
+
+    if(!resp.ok){
+      let detail = "";
+      try {
+        const errJson = await resp.json();
+        detail = errJson && errJson.error && errJson.error.message ? errJson.error.message : "";
+      } catch(_){}
+      const err = new Error(`Groq API greška (${resp.status})${detail ? ": " + detail : ""}`);
+      if(resp.status === 401){
+        err.fatal = true;
+      }
+      throw err;
+    }
+
+    const data = await resp.json();
+    const choice = data.choices && data.choices[0];
+    if(!choice || !choice.message){
+      return "";
+    }
+    return choice.message.content || "";
+  }
+
+  async function callVisionModel(base64Image, apiKey, model, provider, attempt, antiRepeat, authMode){
+    if(provider === "groq"){
+      return callGroq(base64Image, apiKey, model, attempt, antiRepeat);
+    }
+    return callGemini(base64Image, apiKey, model, attempt, antiRepeat, authMode);
+  }
+
+  async function callGeminiPage(base64Image, apiKey, model, allowRepeatRetry, fallbackModel, skipInlineNotice, provider){
+    let text = await callVisionModel(base64Image, apiKey, model, provider);
+    let repeatAttempts = 0;
+    if(allowRepeatRetry && looksRepetitive(text)){
+      playRetrySound();
+    }
+    while(allowRepeatRetry && looksRepetitive(text) && repeatAttempts < 4){
+      repeatAttempts++;
+      log(`Strana ponovljena — pokušaj ${repeatAttempts + 1} na ${model}...`, "warn");
+      await new Promise(r => setTimeout(r, 600));
+      text = await callVisionModel(base64Image, apiKey, model, provider, 1, true);
+    }
+    if(looksRepetitive(text) && fallbackModel && fallbackModel !== model){
+      log(`Strana zaglavljena u ponavljanju na ${model} — probam rezervni model ${fallbackModel}...`, "warn");
+      await new Promise(r => setTimeout(r, 600));
+      const fallbackText = await callVisionModel(base64Image, apiKey, fallbackModel, provider, 1, true);
+      if(!looksRepetitive(fallbackText)){
+        return { text: fallbackText, warned: true, usedFallback: true };
+      }
+      text = fallbackText;
+    }
+    if(looksRepetitive(text)){
+      if(!skipInlineNotice){
+        text += "\n\n[UPOZORENJE: model je verovatno upao u ponavljanje teksta na ovoj strani — preporučuje se ručna provera.]";
+      }
+      return { text, warned: true, stillRepetitive: true };
+    }
+    return { text, warned: repeatAttempts > 0 };
+  }
+
+  async function runOcr(){
+    clearError();
+    resultBox.classList.remove("show");
+    logEl.innerHTML = "";
+    logEntries.length = 0;
+    downloadLogBtn.style.display = "none";
+
+    const provider = currentProvider();
+    const apiKey = currentApiKey();
+    if(!apiKey){
+      showError(provider === "groq" ? "Unesi Groq API ključ pre pokretanja." : "Unesi Gemini API ključ pre pokretanja.");
+      (provider === "groq" ? groqApiKeyInput : apiKeyInput).focus();
+      return;
+    }
+    if(!selectedFile){
+      showError("Izaberi PDF fajl.");
+      return;
+    }
+
+    startBtn.disabled = true;
+    stopBtn.style.display = "inline-block";
+    cancelRequested = false;
+    ocrRunning = true;
+    checkpointLink.style.display = "none";
+    reviewDownloadLink.style.display = "none";
+    currentPageTexts = [];
+    progressBar.style.display = "block";
+    progressBar.value = 0;
+    setStatus("Učitavanje PDF fajla...");
+    log(`Učitavanje fajla: ${selectedFile.name}`);
+
+    try {
+      const arrayBuffer = await selectedFile.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const totalPages = pdf.numPages;
+      log(`PDF ima ${totalPages} strana(u).`);
+
+      let startPage = parseInt(startPageInput.value, 10);
+      if(!Number.isFinite(startPage) || startPage < 1) startPage = 1;
+      if(startPage > totalPages) startPage = 1;
+
+      let endPage = parseInt(endPageInput.value, 10);
+      if(!Number.isFinite(endPage) || endPage < startPage || endPage > totalPages){
+        endPage = totalPages;
+      }
+
+      let delayMs = parseInt(delayMsInput.value, 10);
+      if(!Number.isFinite(delayMs) || delayMs < 0) delayMs = 250;
+
+      let pageList;
+      const specificRaw = specificPagesInput.value.trim();
+      if(specificRaw){
+        const parsed = specificRaw.split(",")
+          .map(s => parseInt(s.trim(), 10))
+          .filter(n => Number.isFinite(n) && n >= 1 && n <= totalPages);
+        const unique = Array.from(new Set(parsed)).sort((a, b) => a - b);
+        if(unique.length === 0){
+          showError(`Nijedan broj strane iz polja "konkretne strane" nije važeći (mora biti između 1 i ${totalPages}).`);
+          startBtn.disabled = false;
+          stopBtn.style.display = "none";
+          ocrRunning = false;
+          return;
+        }
+        pageList = unique;
+        startPage = pageList[0];
+        endPage = pageList[pageList.length - 1];
+        log(`Obrada samo konkretnih strana: ${pageList.join(", ")}.`);
+      } else {
+        pageList = [];
+        for(let p = startPage; p <= endPage; p++) pageList.push(p);
+        if(startPage > 1 || endPage < totalPages){
+          log(`Obrada ograničena na strane ${startPage}\u2013${endPage} od ukupno ${totalPages}.`);
+        }
+      }
+
+      const scale = highQuality.checked ? 3.0 : 2.0;
+      const model = currentModel();
+      const rangeCount = pageList.length;
+      let doneCount = 0;
+      let wasCancelled = false;
+      const problemPages = [];
+      const reviewPages = [];
+
+      {
+        const perPageLowSec = 2, perPageHighSec = 6;
+        const lowSec = rangeCount * (perPageLowSec + delayMs / 1000);
+        const highSec = rangeCount * (perPageHighSec + delayMs / 1000);
+        const fmtMin = (s) => (s < 60 ? "manje od minut" : `${Math.round(s / 60)} min`);
+        log(`Procena: obrada ${rangeCount} strana(a), grubo ${fmtMin(lowSec)}-${fmtMin(highSec)} (zavisi od brzine API-ja i duzine teksta po strani).`);
+      }
+
+      for(let pageIdx = 0; pageIdx < pageList.length; pageIdx++){
+        const i = pageList[pageIdx];
+        if(cancelRequested){
+          wasCancelled = true;
+          const lastDone = pageIdx > 0 ? pageList[pageIdx - 1] : null;
+          log(`Obrada zaustavljena na zahtev korisnika${lastDone ? ` (posle strane ${lastDone})` : ""}.`, "warn");
+          break;
+        }
+        setStatus(`Obrada strane ${i} (${doneCount + 1}/${rangeCount})...`);
+        progressBar.value = Math.round((doneCount / rangeCount) * 100);
+        try {
+          const base64 = await renderPageToBase64(pdf, i, scale);
+          const fallbackModel = (provider === "gemini" && useFallbackInput.checked) ? (fallbackModelInput.value || null) : null;
+          const skipNotice = skipInlineNoticeInput.checked;
+          const { text, warned, usedFallback, stillRepetitive } = await callGeminiPage(base64, apiKey, model, true, fallbackModel, skipNotice, provider);
+          if(stillRepetitive){
+            problemPages.push(i);
+            playFailSound();
+            if(skipNotice){
+              reviewPages.push({ pageNum: i, text });
+              currentPageTexts.push("");
+              log(`Strana ${i}: i dalje sumnja na ponavljanje posle svih pokušaja — izdvojena u poseban dokument za proveru.`, "warn");
+            } else {
+              currentPageTexts.push(text);
+              log(`Strana ${i}: i dalje sumnja na ponavljanje posle svih pokušaja — dodata na spisak za ručnu proveru.`, "warn");
+            }
+          } else if(usedFallback){
+            currentPageTexts.push(text);
+            log(`Strana ${i}: prepoznato ${text.length} znakova (rezervni model ${fallbackModel} je rešio ponavljanje).`, "warn");
+          } else if(warned){
+            currentPageTexts.push(text);
+            log(`Strana ${i}: prepoznato ${text.length} znakova (ponavljanje detektovano i pokušan retry — proveri stranu).`, "warn");
+          } else {
+            currentPageTexts.push(text);
+            log(`Strana ${i}: prepoznato ${text.length} znakova.`);
+          }
+        } catch(pageErr){
+          if(pageErr.fatal){
+            const keyPageHint = provider === "groq" ? "console.groq.com/keys" : "aistudio.google.com/apikey";
+            log(`Strana ${i}: ${pageErr.message}`, true);
+            log(`API ključ je odbijen — obrada je zaustavljena da se ne troše pozivi uzalud. Proveri ključ na ${keyPageHint}, pa nastavi sa "Počni od strane ${i}".`, true);
+            playFailSound();
+            await updateCheckpoint(pageList);
+            showError(`${provider === "groq" ? "Groq" : "Gemini"} API odbija ključ (strana ${i}). Proveri da li je ključ i dalje aktivan na ${keyPageHint}, zatim nastavi obradu od strane ${i}.`);
+            setStatus("Obrada zaustavljena — problem sa API ključem.");
+            startBtn.disabled = false;
+            stopBtn.style.display = "none";
+            ocrRunning = false;
+            return;
+          }
+          log(`Strana ${i}: ${pageErr.message}`, true);
+          problemPages.push(i);
+          playFailSound();
+          if(skipInlineNoticeInput.checked){
+            reviewPages.push({ pageNum: i, text: `[OCR nije uspeo: ${pageErr.message}]` });
+            currentPageTexts.push("");
+          } else {
+            currentPageTexts.push(`[Strana ${i} — OCR nije uspeo: ${pageErr.message}]`);
+          }
+        }
+        doneCount++;
+        progressBar.value = Math.round((doneCount / rangeCount) * 100);
+
+        // osveži "preuzmi do sada" checkpoint na svakih 10 strana, bez prekidanja glavnog toka
+        if(doneCount % 10 === 0 || pageIdx === pageList.length - 1){
+          updateCheckpoint(pageList, doneCount % 25 === 0);
+        }
+        if(pageIdx < pageList.length - 1){
+          await new Promise(r => setTimeout(r, delayMs));
+        }
+      }
+
+      setStatus("Kreiranje Word dokumenta...");
+
+      if(currentPageTexts.length === 0){
+        log("Nijedna strana nije obrađena.", "warn");
+        resultText.textContent = wasCancelled
+          ? "Zaustavljeno — nijedna strana nije obrađena."
+          : "Gotovo — nijedna strana nije obrađena.";
+        resultBox.classList.add("show");
+        checkpointLink.style.display = "none";
+        reviewDownloadLink.style.display = "none";
+        setStatus(wasCancelled ? "Zaustavljeno." : "Završeno.");
+        return;
+      }
+
+      const blob = await buildDocxBlob(currentPageTexts, compactLayoutInput.checked);
+
+      if(objectUrlToRevoke){
+        URL.revokeObjectURL(objectUrlToRevoke);
+      }
+      const url = URL.createObjectURL(blob);
+      objectUrlToRevoke = url;
+      downloadLink.href = url;
+      const baseName = selectedFile.name.replace(/\.pdf$/i, "");
+      const lastProcessed = pageList[currentPageTexts.length - 1];
+      const isContiguous = (endPage - startPage + 1 === pageList.length);
+      const rangeLabel = isContiguous ? `${startPage}\u2013${endPage}` : pageList.join(", ");
+      const doneLabel = isContiguous ? `${startPage}\u2013${lastProcessed}` : pageList.slice(0, currentPageTexts.length).join(", ");
+      const suffix = wasCancelled
+        ? `_strane-${startPage}-${lastProcessed}_zaustavljeno`
+        : ((startPage > 1 || endPage < totalPages) ? `_strane-${startPage}-${endPage}` : "");
+      downloadLink.download = `${baseName}${suffix}.docx`;
+
+      if(wasCancelled){
+        resultText.textContent = `Zaustavljeno — obrađeno ${currentPageTexts.length} strana(a) (${doneLabel} od planiranih ${rangeLabel}).`;
+      } else {
+        resultText.textContent = `Gotovo — obrađeno ${rangeCount} strana(a) (${rangeLabel}).`;
+      }
+      if(problemPages.length > 0){
+        log(`Strane za ručnu proveru (uporedi sa originalnim PDF-om): ${problemPages.join(", ")}`, "warn");
+        resultText.textContent += ` Strane za ručnu proveru: ${problemPages.join(", ")}.`;
+      }
+
+      if(reviewPages.length > 0){
+        const reviewTexts = reviewPages.map(rp => `Strana ${rp.pageNum} (original)\n\n${rp.text}`);
+        const reviewBlob = await buildDocxBlob(reviewTexts, compactLayoutInput.checked);
+        if(reviewUrlToRevoke){
+          URL.revokeObjectURL(reviewUrlToRevoke);
+        }
+        const reviewUrl = URL.createObjectURL(reviewBlob);
+        reviewUrlToRevoke = reviewUrl;
+        reviewDownloadLink.href = reviewUrl;
+        reviewDownloadLink.download = `${baseName}_za-proveru.docx`;
+        reviewDownloadLink.textContent = `Preuzmi strane za proveru (${reviewPages.length})`;
+        reviewDownloadLink.style.display = "inline-block";
+      } else {
+        reviewDownloadLink.style.display = "none";
+      }
+
+      resultBox.classList.add("show");
+      checkpointLink.style.display = "none";
+      stopBtn.style.display = "none";
+      setStatus(wasCancelled ? "Zaustavljeno." : "Završeno.");
+      log("Word dokument je spreman za preuzimanje.");
+      downloadLink.focus();
+    } catch(err){
+      showError(`Greška: ${err.message}`);
+      log(err.message, true);
+      setStatus("Obrada je prekinuta zbog greške.");
+    } finally {
+      startBtn.disabled = false;
+      stopBtn.style.display = "none";
+      ocrRunning = false;
+    }
+  }
+
+  stopBtn.addEventListener("click", () => {
+    cancelRequested = true;
+    stopBtn.disabled = true;
+    stopBtn.textContent = "Zaustavljanje...";
+    setStatus("Zaustavljanje nakon trenutne strane...");
+  });
+
+  startBtn.addEventListener("click", () => {
+    stopBtn.disabled = false;
+    stopBtn.textContent = "Zaustavi";
+    runOcr();
+  });
+
+  loadRememberedKeys();
+})();
+</script>
+</body>
+</html>
